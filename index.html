@@ -1293,12 +1293,14 @@ e.innerHTML=`<div class=podium>${pod(LB[1],1)}${pod(LB[0],0)}${pod(LB[2],2)}</di
 function lbSub(){if(db&&!lbs){lbs=true;authP.then(()=>db.ref(APP+'/ringkas').orderByChild('xp').limitToLast(10).on('value',sn=>{const a=[];sn.forEach(c=>{a.push(c.val())});LB=a.reverse();lbDraw()},()=>{LB=[];lbDraw()}))}setTimeout(lbDraw,0);return''}
 addEventListener('pagehide',()=>{stEnd();if(db&&S){clearTimeout(stm);push()}});document.addEventListener('visibilitychange',()=>{if(document.hidden&&db&&S){clearTimeout(stm);push()}});
 /* ===== SNAPSHOT BAB 1-3, COUNTDOWN, REKAP CSV ===== */
-const SNAP_AT=Date.parse('2026-12-05T23:59:59.999+07:00'), /* ubah di sini bila jadwal berganti */
+let SNAP_AT=Date.parse('2026-12-05T23:59:59.999+07:00'), /* ubah di sini bila jadwal berganti */
 SNAP_TXT='Sabtu, 5 Desember 2026 pukul 23.59 WIB',SNAP_BAB=[1,2,3],BOBOT_LATIHAN=.7,BOBOT_ULANGAN=.3;
+const BAKU=[SNAP_AT,SNAP_TXT,SNAP_BAB],jKey=(s,k)=>slug(s)+'__'+slug(k),babTxt=()=>'Bab '+SNAP_BAB.join(', ');
+function pakaiJadwal(j){const b=j?arr(j.bab).map(Number):[];[SNAP_AT,SNAP_TXT,SNAP_BAB]=j&&j.at&&b.length?[j.at,new Date(j.at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'full',timeStyle:'short'})+' WIB',b]:BAKU}
 const srvNow=()=>Date.now()+off,
 /* Setelah batas waktu, nilai Bab 1-3 (termasuk ulangan yang memuatnya) tidak diterima lagi. */
 terkunci=gs=>srvNow()>SNAP_AT&&gs.some(g=>SNAP_BAB.includes(+g)),
-tolak=gs=>{if(!terkunci(gs))return false;clearInterval(tm);const aktif=V=='play'||V=='xplay';V='home';P=null;if(S){S.cur=null;sv();render()}alert((aktif?'Sesi dihentikan. ':'')+'Snapshot sudah dikunci. Sistem tidak menerima nilai Bab 1–3 lagi.');return true},
+tolak=gs=>{if(!terkunci(gs))return false;clearInterval(tm);const aktif=V=='play'||V=='xplay';V='home';P=null;if(S){S.cur=null;sv();render()}alert((aktif?'Sesi dihentikan. ':'')+'Snapshot sudah dikunci. Sistem tidak menerima nilai '+babTxt()+' lagi.');return true},
 hkey=h=>[h.t,h.g,h.i,h.L,h.sc].join('|'),
 bab13=h=>h.g?SNAP_BAB.includes(+h.g):!!h.bs&&arr(h.bs).every(g=>SNAP_BAB.includes(+g)),
 gabung=(a,b)=>{const m={};[...a,...b].forEach(h=>m[hkey(h)]=h);return Object.values(m).sort((x,y)=>x.t-y.t)};
@@ -1333,19 +1335,34 @@ r.slot.forEach(x=>c.push(x.v==null?'-':x.v,x.v==null?'-':bintang(x.v)));r.best.f
 c.push(Math.round(r.lat),Math.round(r.uj),r.ulg.length,r.tot,r.ok,riw(r.ulg),riw(r.h.filter(x=>x.g&&x.i>=0)),riw(r.lama),r.ket,SNAP_TXT);return c});
 const q=v=>{let t=''+(v??'');if(/^[=+@\t\r]/.test(t)||/^-./.test(t))t="'"+t;return'"'+t.replace(/"/g,'""')+'"'};
 return'﻿'+[head,...rows].map(r=>r.map(q).join(';')).join('\r\n')}
-async function snapUnduh(){const m=$('#snm'),say=t=>{if(m)m.textContent=t};if(!db)return say('Firebase tidak aktif.');
+async function snapUnduh(){const key=jKey($('#jsk').value,$('#jkl').value),m=$('#snm'),say=t=>{if(m)m.textContent=t};if(!db)return say('Firebase tidak aktif.');
 try{say('Mengambil data semua siswa…');await authP;const ids=Object.keys((await db.ref(APP+'/ringkas').get()).val()||{});let list;
 try{const all=(await db.ref(APP+'/detail').get()).val()||{};list=Object.values(all)}
 catch(e){list=[];for(const k of ids){const v=(await db.ref(APP+'/detail/'+k).get()).val();list.push(v||(await db.ref(APP+'/ringkas/'+k).get()).val())}}
-list=list.filter(Boolean);if(!list.length)return say('Belum ada data siswa.');
-const final=srvNow()>SNAP_AT,a=document.createElement('a');a.href=URL.createObjectURL(new Blob([snapCSV(list)],{type:'text/csv;charset=utf-8'}));a.download=(final?'snapshot':'sementara')+'_bab1-3_2026-12-05.csv';document.body.append(a);a.click();a.remove();
+list=list.filter(d=>d&&jKey(d.skl,d.kls)==key);pakaiJadwal((await db.ref(APP+'/jadwal/'+key).get()).val());if(!list.length)return say('Belum ada data siswa.');
+const final=srvNow()>SNAP_AT,a=document.createElement('a');a.href=URL.createObjectURL(new Blob([snapCSV(list)],{type:'text/csv;charset=utf-8'}));a.download=(final?'snapshot':'sementara')+'_'+key+'.csv';document.body.append(a);a.click();a.remove();
 say((final?'Snapshot final':'Rekap SEMENTARA (batas belum lewat)')+' diunduh: '+list.length+' siswa.')}catch(e){say('Gagal mengambil data ('+(e.code||e.message)+').')}}
-const snapKartu=()=>`<div class=card><h3 style="margin-top:0">📸 Snapshot Bab 1–3</h3><p class=mu>Batas: ${SNAP_TXT}. Setelah batas lewat, unduh untuk mendapat rekap final semua siswa (semua kelas dan sekolah).</p><button class=btn onclick=snapUnduh()>⬇️ Unduh CSV</button><p class=mu id=snm></p></div>`;
-function snapHitungMundur(){let e=$('#cd');if(!e){e=document.createElement('div');e.id='cd';e.setAttribute('role','timer');e.style.cssText='width:min(848px,100% - 32px);margin:14px auto;padding:12px 14px;border:2px solid var(--y);border-radius:14px;background:var(--card);color:var(--ink);text-align:center';$('#app').before(e)}
+const snapKartu=()=>`<div class=card><h3 style="margin-top:0">📸 Snapshot nilai per kelas</h3><p class=mu>Wali kelas memilih kelas, batas waktu (WIB), dan bab, lalu Simpan. Penyimpanan meminta login Google yang terdaftar.</p><div class=row style="flex-wrap:wrap;gap:8px"><select id=jsk class=inp aria-label=Sekolah>${SK2.map(x=>`<option>${x}</option>`).join('')}</select><select id=jkl class=inp aria-label=Kelas>${KL.map(x=>`<option>${x}</option>`).join('')}</select><input id=jat type=datetime-local class=inp aria-label="Batas waktu"></div><p>${CH.map((n,i)=>`<label style="display:inline-block;margin-right:12px"><input type=checkbox class=jbab value=${i+1}> Bab ${i+1}</label>`).join('')}</p><button class=btn onclick=jadwalSimpan()>💾 Simpan jadwal</button> <button class="btn s" onclick=snapUnduh()>⬇️ Unduh CSV kelas</button><p class=mu id=snm></p></div>`;
+async function jadwalSimpan(){const say=t=>{const m=$('#snm');if(m)m.textContent=t},key=jKey($('#jsk').value,$('#jkl').value),at=Date.parse($('#jat').value+':00+07:00'),bab=[...document.querySelectorAll('.jbab:checked')].map(x=>+x.value);
+if(!db)return say('Firebase tidak aktif.');if(!at||!bab.length)return say('Isi batas waktu dan pilih minimal satu bab.');
+try{const au=firebase.auth();if(!au.currentUser)await au.signInWithPopup(new firebase.auth.GoogleAuthProvider());await db.ref(APP+'/jadwal/'+key).set({at,bab,oleh:au.currentUser.email});say('Jadwal tersimpan.')}catch(e){say('Gagal menyimpan ('+(e.code||e.message)+'). Pastikan akun terdaftar sebagai wali kelas ini.')}}
+let jRef=null,jKini='';
+function jadwalPantau(){const k=S?jKey(S.skl,S.kls):'';if(k==jKini)return;jKini=k;if(jRef)jRef.off();jRef=null;pakaiJadwal();if(k&&db){jRef=db.ref(APP+'/jadwal/'+k);jRef.on('value',x=>pakaiJadwal(x.val()),()=>pakaiJadwal())}}
+/* ===== PENGHAPUSAN DATA SMP NEGERI 3 KALIWUNGU ===== */
+const HAPUS_AT=Date.parse('2026-12-20T00:00:00+07:00'),kenaHapus=s=>/^smp(_?n(egeri)?)?_?(3|iii)_kaliwungu$/.test(slug(s||''));
+/* Bersihkan data di perangkat (sekali saja) agar tidak terunggah lagi ke server. */
+function bersihLokal(){try{if(srvNow()<HAPUS_AT||localStorage.getItem('mk7x'))return;
+const h=hist();h.filter(x=>kenaHapus(x.s)).forEach(x=>localStorage.removeItem('mathlab7-paham:'+ukey(x.s,x.k,x.n)));localStorage.setItem('mk7h',JSON.stringify(h.filter(x=>!kenaHapus(x.s))));
+const l=JSON.parse(localStorage.getItem('mk7'));if((l&&kenaHapus(l.skl))||(S&&kenaHapus(S.skl))){clearTimeout(stm);unpres();S=null;P=null;localStorage.removeItem('mk7');go('home')}
+localStorage.setItem('mk7x','1')}catch(e){}}
+function pengumuman(){let e=$('#hps');if(!e){e=document.createElement('div');e.id='hps';e.setAttribute('role','alert');e.style.cssText='width:min(848px,100% - 32px);margin:14px auto;padding:12px 14px;border:2px solid #d62828;border-radius:14px;background:var(--card);color:var(--ink);text-align:center';$('#app').before(e)}
+const h=srvNow()<HAPUS_AT?'<b>📢 Pengumuman untuk SMP Negeri 3 Kaliwungu</b><div>Semua data siswa (progres, nilai, XP, dan peringkat) akan <b>dihapus permanen pada Minggu, 20 Desember 2026 mulai pukul 00.00 WIB</b>.</div>':'<b>📢 SMP Negeri 3 Kaliwungu</b><div>Data siswa dijadwalkan dihapus sejak Minggu, 20 Desember 2026.</div>';
+if(e.innerHTML!==h)e.innerHTML=h}
+function snapHitungMundur(){jadwalPantau();pengumuman();bersihLokal();let e=$('#cd');if(!e){e=document.createElement('div');e.id='cd';e.setAttribute('role','timer');e.style.cssText='width:min(848px,100% - 32px);margin:14px auto;padding:12px 14px;border:2px solid var(--y);border-radius:14px;background:var(--card);color:var(--ink);text-align:center';$('#app').before(e)}
 const s=Math.ceil((SNAP_AT-srvNow())/1000),z=n=>String(n).padStart(2,'0');
 if(S&&P&&!P.done&&(V=='play'||V=='xplay'))tolak(P.ex?P.qs.map(q=>q.G):[P.g]);
-e.style.display=V=='play'||V=='xplay'?'none':'';
-const h=s>0?`<b>⏳ Menuju snapshot nilai Bab 1–3</b><div style="font-size:1.7rem;font-weight:800;font-variant-numeric:tabular-nums">${Math.floor(s/86400)} hari ${z(Math.floor(s%86400/3600))}:${z(Math.floor(s%3600/60))}:${z(s%60)}</div><div class=mu>${SNAP_TXT}. Selesaikan semua level dan ulangan Bab 1, 2, dan 3.</div><div><b>🔒 Setelah snapshot, sistem tidak menerima nilai Bab 1–3 lagi.</b></div>`:`<b>🔒 Snapshot resmi dikunci</b><p style="margin:8px 0">Rekap dan snapshot nilai latihan Bab 1–3 di MathLab sudah resmi dikunci. Terima kasih bagi yang sudah menuntaskan semua latihannya tepat waktu. Sekarang waktunya fokus penuh menghadapi ujian semester. Gunakan hasil latihan kemarin sebagai bahan evaluasi—pelajari lagi materi yang masih sering keliru, jaga kesehatan, dan tetap jujur saat mengerjakan ujian nanti. Semangat!</p><div class=mu>Sistem tidak menerima nilai Bab 1–3 lagi, termasuk ulangan yang memuat bab tersebut.</div>`;
+e.style.display=!S||V=='play'||V=='xplay'?'none':'';
+const h=s>0?`<b>⏳ Menuju snapshot nilai ${babTxt()}</b><div style="font-size:1.7rem;font-weight:800;font-variant-numeric:tabular-nums">${Math.floor(s/86400)} hari ${z(Math.floor(s%86400/3600))}:${z(Math.floor(s%3600/60))}:${z(s%60)}</div><div class=mu>${SNAP_TXT}. Selesaikan semua level dan ulangan ${babTxt()}.</div><div><b>🔒 Setelah snapshot, sistem tidak menerima nilai ${babTxt()} lagi.</b></div>`:`<b>🔒 Snapshot resmi dikunci</b><p style="margin:8px 0">Rekap dan snapshot nilai latihan ${babTxt()} di MathLab sudah resmi dikunci. Terima kasih bagi yang sudah menuntaskan semua latihannya tepat waktu. Sekarang waktunya fokus penuh menghadapi ujian semester. Gunakan hasil latihan kemarin sebagai bahan evaluasi—pelajari lagi materi yang masih sering keliru, jaga kesehatan, dan tetap jujur saat mengerjakan ujian nanti. Semangat!</p><div class=mu>Sistem tidak menerima nilai ${babTxt()} lagi, termasuk ulangan yang memuat bab tersebut.</div>`;
 if(e.innerHTML!==h)e.innerHTML=h}
 if(S){snapRekam();resume()}
 render();snapHitungMundur();setInterval(snapHitungMundur,1000);
