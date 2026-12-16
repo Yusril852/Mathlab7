@@ -1,0 +1,18 @@
+# Simpan sebagai .github/workflows/hapus-data.yml
+name: Hapus data SMPN 3 Kaliwungu
+on:
+  schedule:
+    - cron: '7 17 19 12 *'   # 20 Desember 00.07 WIB
+  workflow_dispatch:          # tombol uji coba (tidak menghapus)
+jobs:
+  hapus:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install firebase-admin@13
+      - run: node hapus.js
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.SERVICE_ACCOUNT }}
+          HAPUS: ${{ github.event_name == 'schedule' && 'ya' || 'tidak' }}
