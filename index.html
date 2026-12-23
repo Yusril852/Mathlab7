@@ -1306,8 +1306,10 @@ let hakAuth=false,GTAB='pantau';
 const gTabs=()=>`<div class=row style="margin:12px 0">${[['pantau','📊 Pantau progres'],['hak','🔑 Hak Guru']].map(t=>`<button class="btn ${GTAB==t[0]?'':'s'}" onclick="GTAB='${t[0]}';render()">${t[1]}</button>`).join('')}</div>`;
 async function hakMasuk(){try{await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());render()}catch(e){const m=$('#hm');if(m)m.textContent='Gagal masuk ('+(e.code||e.message)+').'}}
 async function hakKeluar(){await firebase.auth().signOut();GADM=false;render()}
-const hakIsi=()=>{const h='';const au=firebase.auth();if(!hakAuth){hakAuth=true;au.onAuthStateChanged(()=>{if(V=='guru'&&GTAB=='hak')render()})}const em=au.currentUser&&au.currentUser.email;
-if(!em)return h+'<div class=card style="text-align:center"><p>Masuk dengan akun Google wali kelas untuk mengatur waktu snapshot dan kunci bab.</p><button class=btn onclick=hakMasuk()>Masuk dengan Google</button><p class=mu id=hm></p></div>';
+const googleEmail=()=>{const u=firebase.auth().currentUser;return u&&u.email&&(!u.providerData||u.providerData.some(p=>p.providerId=='google.com'))?u.email:''},
+pemegangSemua=()=>googleEmail().toLowerCase()==ADMIN;
+const hakIsi=()=>{const h='';const au=firebase.auth();if(!hakAuth){hakAuth=true;au.onAuthStateChanged(()=>{if(V=='guru'&&GTAB=='hak')render()})}const em=googleEmail();
+if(!em)return h+'<div class=card style="text-align:center"><p>Masuk dengan akun Google admin atau wali kelas untuk mengatur waktu snapshot dan kunci bab.</p><button class=btn onclick=hakMasuk()>Masuk dengan Google</button><p class=mu id=hm></p></div>';
 setTimeout(hakMuat,0);return h+`<p class=mu>Masuk sebagai ${esc(em)} · <button class="btn s" onclick=hakKeluar()>Keluar akun</button></p>${snapKartu()}`};
 W.gdet=()=>{const raw=GD.dt;const back=`<button class="btn s" onclick="go('guru')">← Kembali ke daftar</button>`;if(raw===0)return back+'<div class=card>⏳ Memuat detail…</div>';if(!raw)return back+'<div class=card>Data siswa tidak ditemukan.</div>';const d=norm(raw),pc=(o,t)=>t?Math.round(o/t*100):null,col=x=>x==null?'':x<60?'color:#d62828;font-weight:800':'color:#1b8a4b;font-weight:800';
 const babs=GS.map(g=>{let o=0,t=0;Object.entries(d.ac).forEach(([k,v])=>{if(k.split('_')[0]==g){o+=v[0];t+=v[1]}});return[g,o,t]}),weak=[];
@@ -1367,24 +1369,40 @@ r.slot.forEach(x=>c.push(x.v==null?'-':x.v,x.v==null?'-':bintang(x.v)));r.best.f
 c.push(Math.round(r.lat),Math.round(r.uj),r.ulg.length,r.tot,r.ok,riw(r.ulg),riw(r.h.filter(x=>x.g&&x.i>=0)),riw(r.lama),r.ket,SNAP_TXT);return c});
 const q=v=>{let t=''+(v??'');if(/^[=+@\t\r]/.test(t)||/^-./.test(t))t="'"+t;return'"'+t.replace(/"/g,'""')+'"'};
 return'﻿'+[head,...rows].map(r=>r.map(q).join(';')).join('\r\n')}
-async function snapUnduh(){const aktif=[SNAP_AT,SNAP_TXT,SNAP_BAB];const key=jKey($('#jsk').value,$('#jkl').value),m=$('#snm'),say=t=>{if(m)m.textContent=t};if(!db)return say('Firebase tidak aktif.');
+async function snapUnduh(){if(jamak())return hakSay('#jmsg','Untuk unduh CSV, pilih satu sekolah dan satu kelas.');const aktif=[SNAP_AT,SNAP_TXT,SNAP_BAB];const key=jKey($('#jsk').value,$('#jkl').value),m=$('#jmsg'),say=t=>{if(m)m.textContent=t};if(!db)return say('Firebase tidak aktif.');
 try{say('Mengambil data semua siswa…');await authP;const ids=Object.keys((await db.ref(APP+'/ringkas').get()).val()||{});let list;
 try{const all=(await db.ref(APP+'/detail').get()).val()||{};list=Object.values(all)}
 catch(e){list=[];for(const k of ids){const v=(await db.ref(APP+'/detail/'+k).get()).val();list.push(v||(await db.ref(APP+'/ringkas/'+k).get()).val())}}
 list=list.filter(d=>d&&jKey(d.skl,d.kls)==key);const j=(await db.ref(APP+'/jadwal/'+key).get()).val(),jb=j?arr(j.bab).map(Number):[];[SNAP_AT,SNAP_TXT,SNAP_BAB]=j&&j.at&&jb.length?[j.at,new Date(j.at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'full',timeStyle:'short'})+' WIB',jb]:ARSIP;if(!list.length)return say('Belum ada data siswa.');
 const final=srvNow()>SNAP_AT,a=document.createElement('a');a.href=URL.createObjectURL(new Blob([snapCSV(list)],{type:'text/csv;charset=utf-8'}));a.download=(final?'snapshot':'sementara')+'_'+key+'.csv';document.body.append(a);a.click();a.remove();
 say((final?'Snapshot final':'Rekap SEMENTARA (batas belum lewat)')+' diunduh: '+list.length+' siswa.')}catch(e){say('Gagal mengambil data ('+(e.code||e.message)+').')}finally{[SNAP_AT,SNAP_TXT,SNAP_BAB]=aktif}}
-const snapKartu=()=>`<div class=card><h3 style="margin-top:0">🏫 Pilih kelas</h3><div class=row style="flex-wrap:wrap;gap:8px"><select id=jsk class=inp aria-label=Sekolah onchange=hakMuat()>${SK2.map(x=>`<option>${x}</option>`).join('')}</select><select id=jkl class=inp aria-label=Kelas onchange=hakMuat()>${KL.map(x=>`<option>${x}</option>`).join('')}</select></div><p class=mu id=snm></p></div><div class=card><h3 style="margin-top:0">🔒 Kunci bab</h3><p class=mu>Centang bab yang dikunci. Siswa tetap bisa belajar dan mengerjakan soalnya, tetapi tanpa nilai dan XP.</p><p>${CH.map((n,i)=>`<label class=ck><input type=checkbox class=kbab value=${i+1}> Bab ${i+1}: ${n}</label>`).join('<br>')}</p><button class=btn onclick=kunciSimpan()>💾 Simpan kunci bab</button></div><div class=card><h3 style="margin-top:0">📸 Waktu snapshot nilai</h3><p class=mu>Isi batas waktu (WIB) dan bab yang direkap.</p><input id=jat type=datetime-local class=inp aria-label="Batas waktu"><p>${CH.map((n,i)=>`<label style="display:inline-block;margin-right:12px"><input type=checkbox class=jbab value=${i+1}> Bab ${i+1}</label>`).join('')}</p><button class=btn onclick=jadwalSimpan()>💾 Simpan jadwal</button> <button class="btn s" onclick=snapUnduh()>⬇️ Unduh CSV kelas</button></div>`;
+const snapKartu=()=>`<div class=card><h3 style="margin-top:0">🏫 Pilih kelas</h3><div class=row style="flex-wrap:wrap;gap:8px"><select id=jsk class=inp aria-label=Sekolah onchange=hakMuat()>${SK2.map(x=>`<option>${x}</option>`).join('')}${pemegangSemua()?'<option value=*>Semua sekolah</option>':''}</select><select id=jkl class=inp aria-label=Kelas onchange=hakMuat()>${KL.map(x=>`<option>${x}</option>`).join('')}${pemegangSemua()?'<option value=*>Semua kelas</option>':''}</select></div><p class=mu id=snm></p></div><div class=card><h3 style="margin-top:0">🔒 Kunci bab</h3><p class=mu>Centang bab yang dikunci. Siswa tetap bisa belajar dan mengerjakan soalnya, tetapi tanpa nilai dan XP.</p><p>${CH.map((n,i)=>`<label class=ck><input type=checkbox class=kbab value=${i+1}> Bab ${i+1}: ${n}</label>`).join('<br>')}</p><button class=btn onclick=kunciSimpan()>💾 Simpan kunci bab</button><p id=kmsg role=status></p></div><div class=card><h3 style="margin-top:0">📸 Waktu snapshot nilai</h3><p class=mu>Isi batas waktu (WIB) dan bab yang direkap.</p><input id=jat type=datetime-local class=inp aria-label="Batas waktu"><p>${CH.map((n,i)=>`<label style="display:inline-block;margin-right:12px"><input type=checkbox class=jbab value=${i+1}> Bab ${i+1}</label>`).join('')}</p><button class=btn onclick=jadwalSimpan()>💾 Simpan jadwal</button> <button class="btn s" onclick=snapUnduh()>⬇️ Unduh CSV kelas</button><p id=jmsg role=status></p></div>`;
 /* Tampilkan pengaturan kelas yang sedang dipilih. */
-async function hakMuat(){if(!db||!$('#jsk'))return;const key=jKey($('#jsk').value,$('#jkl').value),say=t=>{const m=$('#snm');if(m)m.textContent=t};say('Memuat pengaturan…');
-try{const j=(await db.ref(APP+'/jadwal/'+key).get()).val();if(!$('#jsk')||jKey($('#jsk').value,$('#jkl').value)!=key)return;const k=bacaKunci(j),bab=j&&j.at?arr(j.bab).map(Number):[];
+const jamak=()=>$('#jsk').value=='*'||$('#jkl').value=='*',
+hakSay=(id,t)=>{const m=$(id);if(m)m.textContent=t};
+async function hakMuat(){if(!db||!$('#jsk'))return;hakSay('#kmsg','');hakSay('#jmsg','');const say=t=>hakSay('#snm',t);
+if(jamak())return say('Pengaturan yang disimpan akan diterapkan ke semua kelas yang dipilih dan menimpa pengaturan lamanya.');
+const key=jKey($('#jsk').value,$('#jkl').value);say('Memuat pengaturan…');
+try{const j=(await db.ref(APP+'/jadwal/'+key).get()).val();if(!$('#jsk')||jamak()||jKey($('#jsk').value,$('#jkl').value)!=key)return;const k=bacaKunci(j),bab=j&&j.at?arr(j.bab).map(Number):[];
 document.querySelectorAll('.kbab').forEach(x=>x.checked=k.includes(+x.value));document.querySelectorAll('.jbab').forEach(x=>x.checked=bab.includes(+x.value));
 $('#jat').value=j&&j.at?new Date(j.at+7*36e5).toISOString().slice(0,16):'';say('Bab terkunci: '+(k.join(', ')||'tidak ada')+'. Snapshot: '+(j&&j.at>=BUKA_ULANG?'aktif.':'tidak ada (semua bab tidak terkunci snapshot).'))}catch(e){say('Gagal memuat ('+(e.code||e.message)+').')}}
-async function kunciSimpan(){const say=t=>{const m=$('#snm');if(m){m.textContent=t;m.scrollIntoView({block:'center'})}},key=jKey($('#jsk').value,$('#jkl').value),kunci=[...document.querySelectorAll('.kbab:checked')].map(x=>x.value).join(',');
-try{await db.ref(APP+'/jadwal/'+key).update({kunci,oleh:firebase.auth().currentUser.email});say('Kunci bab tersimpan. Bab terkunci: '+(kunci||'tidak ada')+'.')}catch(e){say('Gagal menyimpan ('+(e.code||e.message)+'). Pastikan akun terdaftar sebagai wali kelas ini.')}}
-async function jadwalSimpan(){const say=t=>{const m=$('#snm');if(m)m.textContent=t},key=jKey($('#jsk').value,$('#jkl').value),at=Date.parse($('#jat').value+':00+07:00'),bab=[...document.querySelectorAll('.jbab:checked')].map(x=>+x.value);
-if(!db)return say('Firebase tidak aktif.');if(!at||!bab.length)return say('Isi batas waktu dan pilih minimal satu bab.');
-try{const au=firebase.auth();if(!au.currentUser)await au.signInWithPopup(new firebase.auth.GoogleAuthProvider());await db.ref(APP+'/jadwal/'+key).update({at,bab,oleh:au.currentUser.email});say('Jadwal tersimpan.')}catch(e){say('Gagal menyimpan ('+(e.code||e.message)+'). Pastikan akun terdaftar sebagai wali kelas ini.')}}
+/* Daftar kelas sasaran. "Semua" juga mencakup sekolah yang diketik sendiri oleh siswa. */
+async function sasaran(){const sk=$('#jsk').value,kl=$('#jkl').value;if(!jamak())return[jKey(sk,kl)];
+const set=new Set;(sk=='*'?SK2:[sk]).forEach(a=>(kl=='*'?KL:[kl]).forEach(b=>set.add(jKey(a,b))));
+Object.values((await db.ref(APP+'/ringkas').get()).val()||{}).forEach(d=>{if(d.skl&&d.kls&&(sk=='*'||slug(d.skl)==slug(sk))&&(kl=='*'||d.kls==kl))set.add(jKey(d.skl,d.kls))});
+return[...set]}
+/* Simpan satu pengaturan ke semua sasaran sekaligus (semua berhasil atau semua gagal). */
+async function hakSimpan(id,data,pesan){const say=t=>hakSay(id,t);if(!db)return say('❌ Firebase tidak aktif.');const em=googleEmail();if(!em)return say('❌ Masuk dengan akun Google dulu.');
+let lambat;try{say('⏳ Menyimpan…');const keys=await sasaran();if(keys.length>1&&!confirm('Terapkan ke '+keys.length+' kelas? Pengaturan lama di kelas tersebut akan ditimpa.'))return say('Dibatalkan.');
+const up={};keys.forEach(k=>{Object.entries({...data,oleh:em}).forEach(([f,v])=>up[k+'/'+f]=v)});
+lambat=setTimeout(()=>say('⚠️ Server belum menjawab. Periksa koneksi internet; belum tentu tersimpan.'),10000);
+await db.ref(APP+'/jadwal').update(up);say('✅ '+pesan+' Diterapkan ke '+keys.length+' kelas.')}
+catch(e){say('❌ Gagal menyimpan ('+(e.code||e.message)+'). Periksa Firebase rules: akun '+em+' harus diizinkan menulis di '+APP+'/jadwal.')}finally{clearTimeout(lambat)}}
+function kunciSimpan(){const kunci=[...document.querySelectorAll('.kbab:checked')].map(x=>x.value).join(',');return hakSimpan('#kmsg',{kunci},'Kunci bab tersimpan (terkunci: '+(kunci||'tidak ada')+').')}
+function jadwalSimpan(){const at=Date.parse($('#jat').value+':00+07:00'),bab=[...document.querySelectorAll('.jbab:checked')].map(x=>+x.value);
+if(!at)return hakSay('#jmsg','❌ Isi tanggal dan jam batas waktu.');if(!bab.length)return hakSay('#jmsg','❌ Centang minimal satu bab.');
+if(at<=srvNow())return hakSay('#jmsg','❌ Waktu itu sudah lewat. Pilih waktu yang akan datang.');
+return hakSimpan('#jmsg',{at,bab},'Jadwal snapshot tersimpan: '+new Date(at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'full',timeStyle:'short'})+' WIB.')}
 let jRef=null,jKini='';
 function jadwalPantau(){const k=S?jKey(S.skl,S.kls):'';if(k==jKini)return;jKini=k;if(jRef)jRef.off();jRef=null;pakaiJadwal();pakaiKunci(null);if(k&&db){jRef=db.ref(APP+'/jadwal/'+k);jRef.on('value',x=>{pakaiJadwal(x.val());pakaiKunci(x.val())},()=>{pakaiJadwal();pakaiKunci(null)})}}
 /* ===== PENGHAPUSAN DATA SMP NEGERI 3 KALIWUNGU ===== */
